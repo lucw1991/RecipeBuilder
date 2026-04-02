@@ -26,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.app.r_search.core.model.Recipe
 import com.app.r_search.ui.components.EmptyState
@@ -33,6 +34,7 @@ import com.app.r_search.ui.components.ErrorState
 import com.app.r_search.ui.components.LoadingState
 import com.app.r_search.ui.components.RecipeCard
 import com.app.r_search.core.model.SearchMode
+import com.app.r_search.app.RecipeApp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -40,9 +42,13 @@ fun RecipeResultsScreen(
     ingredients: List<String>,
     searchMode: SearchMode = SearchMode.SIMILAR,
     onRecipeClick: (Recipe) -> Unit,
-    onBackClick: () -> Unit,
-    viewModel: RecipeResultsViewModel = viewModel()
+    onBackClick: () -> Unit
 ) {
+    val context = LocalContext.current
+    val repository = (context.applicationContext as RecipeApp).repository
+    val viewModel: RecipeResultsViewModel = viewModel(
+        factory = RecipeResultsViewModel.factory(repository)
+    )
     val uiState by viewModel.uiState.collectAsState()
 
     // Trigger search when screen loads

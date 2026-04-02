@@ -1,22 +1,17 @@
 package com.app.r_search.app
 
+import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
-import com.app.r_search.core.model.Recipe
+import com.app.r_search.ui.SearchSharedViewModel
 import com.app.r_search.ui.screens.detail.RecipeDetailScreen
 import com.app.r_search.ui.screens.grocery.GroceryInputScreen
 import com.app.r_search.ui.screens.results.RecipeResultsScreen
-import com.app.r_search.core.model.SearchMode
 
-/**
- * Navigation route constants.
- */
 object Routes {
     const val GROCERY_INPUT = "grocery_input"
     const val RECIPE_RESULTS = "recipe_results"
@@ -24,39 +19,42 @@ object Routes {
 }
 
 /**
- * Main navigation graph for the app.
+ * Main navigation graph. Shared search state is held in SearchSharedViewModel,
+ * scoped to the Activity so it outlives individual screen recompositions.
+ * Persisted fields in that ViewModel survive process death via SavedStateHandle.
  */
 @Composable
 fun RecipeAppNavigation() {
     val navController = rememberNavController()
 
-    // Shared state for passing data between screens
-    var searchIngredients by remember { mutableStateOf<List<String>>(emptyList()) }
-    var searchMode by remember { mutableStateOf(SearchMode.SIMILAR) }
-    var selectedRecipe by remember { mutableStateOf<Recipe?>(null) }
+    /*
+       Scope the shared ViewModel to the Activity,
+       so it persists across the entire back stack
+    */
+    val activity = LocalContext.current as ComponentActivity
+    val sharedViewModel: SearchSharedViewModel = viewModel(activity)
 
     NavHost(
         navController = navController,
         startDestination = Routes.GROCERY_INPUT
     ) {
-        // Screen 1: Grocery Input
         composable(Routes.GROCERY_INPUT) {
             GroceryInputScreen(
                 onSearchClick = { ingredients, mode ->
-                    searchIngredients = ingredients
-                    searchMode = mode
+                    sharedViewModel.searchIngredients = ingredients
+                    sharedViewModel.searchMode = mode
                     navController.navigate(Routes.RECIPE_RESULTS)
                 }
             )
         }
 
-        // Screen 2: Recipe Results
         composable(Routes.RECIPE_RESULTS) {
             RecipeResultsScreen(
-                ingredients = searchIngredients,
-                searchMode = searchMode,
+                ingredients = sharedViewModel.searchIngredients,
+                searchMode = sharedViewModel.searchMode,
                 onRecipeClick = { recipe ->
-                    selectedRecipe = recipe
+                    sharedViewModel.selectedRecipe = recipe
+                    sharedViewModel.selectedMealId = recipe.id
                     navController.navigate(Routes.RECIPE_DETAIL)
                 },
                 onBackClick = {
@@ -65,17 +63,15 @@ fun RecipeAppNavigation() {
             )
         }
 
-        // Screen 3: Recipe Detail
         composable(Routes.RECIPE_DETAIL) {
-            selectedRecipe?.let { recipe ->
-                RecipeDetailScreen(
-                    recipe = recipe,
-                    userIngredients = searchIngredients,
-                    onBackClick = {
-                        navController.popBackStack()
-                    }
-                )
-            }
+            RecipeDetailScreen(
+                mealId = sharedViewModel.selectedMealId ?: "",
+                cachedRecipe = sharedViewModel.selectedRecipe,
+                userIngredients = sharedViewModel.searchIngredients,
+                onBackClick = {
+                    navController.popBackStack()
+                }
+            )
         }
     }
 }

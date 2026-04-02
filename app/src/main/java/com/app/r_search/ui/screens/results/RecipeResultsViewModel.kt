@@ -2,10 +2,14 @@ package com.app.r_search.ui.screens.results
 
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.app.r_search.core.model.Recipe
 import com.app.r_search.core.model.SearchMode
+import com.app.r_search.core.util.IngredientNormalizer
+import com.app.r_search.core.util.IngredientNormalizer.normalize
 import com.app.r_search.data.repository.RecipeRepository
+import com.app.r_search.domain.matcher.IngredientMatchResult
 import com.app.r_search.domain.matcher.RecipeMatcher
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -42,6 +46,18 @@ class RecipeResultsViewModel(
             "shrimp", "prawns", "bacon", "sausage", "ham", "steak", "ground beef",
             "mince", "veal", "duck", "crab", "lobster", "scallop", "meatball"
         )
+
+        /**
+         * Factory that accepts an externally provided repository so the ViewModel
+         * can be constructed with a real or mock instance, enabling unit tests
+         * without hitting the network.
+         */
+        fun factory(repository: RecipeRepository) = object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T =
+                RecipeResultsViewModel(repository) as T
+        }
+
     }
 
     /**
@@ -103,26 +119,36 @@ class RecipeResultsViewModel(
         }
     }
 
-    /**
-     * For SIMILAR mode: Prioritize recipes that contain the user's primary ingredient (meat first, or first ingredient).
-     * Sort by: primary ingredient match first, then by total match count.
-     */
+
     private fun filterAndSortSimilar(recipes: List<Recipe>, userIngredients: List<String>): List<Recipe> {
         val primaryIngredient = findPrimaryIngredient(userIngredients)
 
-        return recipes.sortedWith(
-            compareByDescending<Recipe> { recipe ->
-                // First priority: contains primary ingredient
-                val matchResult = RecipeMatcher.computeIngredientMatch(recipe, listOf(primaryIngredient))
-                if (matchResult.matchCount > 0) 1 else 0
-            }.thenByDescending { recipe ->
-                // Second priority: total match count
-                RecipeMatcher.computeIngredientMatch(recipe, userIngredients).matchCount
-            }.thenByDescending { recipe ->
-                // Third priority: match percentage (fewer missing ingredients)
-                RecipeMatcher.computeIngredientMatch(recipe, userIngredients).matchPercentage
+        /*
+           Pre-compute both match results per recipe once, so the sort comparator
+           can reference cached values. primaryMatch checks only the main ingredient (meat/protein
+           or first ingredient); fullMatch checks all user ingredients.
+        */
+        return recipes
+            .map { recipe ->
+                val primaryMatch = RecipeMatcher.computeIngredientMatch(recipe, listOf(primaryIngredient))
+                val fullMatch = RecipeMatcher.computeIngredientMatch(recipe, userIngredients)
+                Triple(recipe, primaryMatch, fullMatch)
             }
-        )
+            .sortedWith(
+                /*
+                   Sort priority: primary ingredient match first, then total matched count,
+                   then match percentage as a tiebreaker.
+                */
+                compareByDescending<Triple<Recipe, IngredientMatchResult, IngredientMatchResult>> { (_, primaryMatch, _)
+                    ->
+                    if (primaryMatch.matchCount > 0) 1 else 0
+                }.thenByDescending { (_, _, fullMatch) ->
+                    fullMatch.matchCount
+                }.thenByDescending { (_, _, fullMatch) ->
+                    fullMatch.matchPercentage
+                }
+            )
+            .map { it.first }
     }
 
     /**
@@ -150,20 +176,22 @@ class RecipeResultsViewModel(
     }
 
     /**
-     * Find the primary ingredient to prioritize in search.
-     * Returns the first meat/protein found, or the first ingredient if no meat.
+     * Find the primary ingredient to prioritize in search results.
+     * Normalizes each ingredient through IngredientNormalizer before checking
+     * against MEAT_KEYWORDS so that regional synonyms are resolved before the comparison.
+     * Returns the original (un-normalized) ingredient string so that computeIngredientMatch
+     * can apply its own normalization downstream. Falls back to the first
+     * ingredient if no meat or protein is found.
      */
     private fun findPrimaryIngredient(ingredients: List<String>): String {
-        val lowerIngredients = ingredients.map { it.lowercase() }
-
-        // Look for meat/protein first
-        for (ingredient in lowerIngredients) {
-            if (MEAT_KEYWORDS.any { meat -> ingredient.contains(meat) || meat.contains(ingredient) }) {
+        for (ingredient in ingredients) {
+            val normalized = normalize(ingredient)
+            if (MEAT_KEYWORDS.any { meat -> normalized.contains(meat) || meat.contains(normalized) }) {
                 return ingredient
             }
         }
 
-        // No meat found, return first ingredient
+        // No meat or protein found, fall back to first ingredient
         return ingredients.firstOrNull() ?: ""
     }
 

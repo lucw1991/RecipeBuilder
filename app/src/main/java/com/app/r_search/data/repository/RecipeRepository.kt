@@ -103,17 +103,12 @@ class RecipeRepository(
     }
 
     /**
-     * Map API DTO to domain model.
+     * Maps the API DTO to the domain Recipe model. Uses getPairedIngredients()
+     * so ingredient and measure indices are always in sync.
      */
     private fun mapToRecipe(dto: MealDetailDto, matchedIngredients: List<String>): Recipe {
-        val ingredients = dto.getAllIngredients()
-        val measures = dto.getAllMeasures()
-
-        val ingredientList = ingredients.mapIndexed { index, ingredient ->
-            IngredientWithMeasure(
-                ingredient = ingredient,
-                measure = measures.getOrElse(index) { "" }
-            )
+        val ingredientList = dto.getPairedIngredients().map { (ingredient, measure) ->
+            IngredientWithMeasure(ingredient = ingredient, measure = measure)
         }
 
         return Recipe(

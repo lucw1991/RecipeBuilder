@@ -61,17 +61,27 @@ data class MealDetailDto(
     @SerialName("strMeasure19") val strMeasure19: String? = null,
     @SerialName("strMeasure20") val strMeasure20: String? = null
 ) {
-    fun getAllIngredients(): List<String> = listOfNotNull(
-        strIngredient1, strIngredient2, strIngredient3, strIngredient4, strIngredient5,
-        strIngredient6, strIngredient7, strIngredient8, strIngredient9, strIngredient10,
-        strIngredient11, strIngredient12, strIngredient13, strIngredient14, strIngredient15,
-        strIngredient16, strIngredient17, strIngredient18, strIngredient19, strIngredient20
-    ).filter { it.isNotBlank() }
-
-    fun getAllMeasures(): List<String> = listOf(
-        strMeasure1, strMeasure2, strMeasure3, strMeasure4, strMeasure5,
-        strMeasure6, strMeasure7, strMeasure8, strMeasure9, strMeasure10,
-        strMeasure11, strMeasure12, strMeasure13, strMeasure14, strMeasure15,
-        strMeasure16, strMeasure17, strMeasure18, strMeasure19, strMeasure20
-    ).map { it?.trim() ?: "" }
+    /**
+     * Returns ingredient-measure pairs zipped and filtered together.
+     * By pairing each ingredient with its corresponding measure before filtering,
+     * null or blank ingredient slots are dropped alongside their measure, so
+     * the two lists can never fall out of alignment regardless of what the API returns.
+     */
+    fun getPairedIngredients(): List<Pair<String, String>> {
+        val rawIngredients = listOf(
+            strIngredient1, strIngredient2, strIngredient3, strIngredient4, strIngredient5,
+            strIngredient6, strIngredient7, strIngredient8, strIngredient9, strIngredient10,
+            strIngredient11, strIngredient12, strIngredient13, strIngredient14, strIngredient15,
+            strIngredient16, strIngredient17, strIngredient18, strIngredient19, strIngredient20
+        )
+        val rawMeasures = listOf(
+            strMeasure1, strMeasure2, strMeasure3, strMeasure4, strMeasure5,
+            strMeasure6, strMeasure7, strMeasure8, strMeasure9, strMeasure10,
+            strMeasure11, strMeasure12, strMeasure13, strMeasure14, strMeasure15,
+            strMeasure16, strMeasure17, strMeasure18, strMeasure19, strMeasure20
+        )
+        return rawIngredients.zip(rawMeasures)
+            .filter { (ingredient, _) -> !ingredient.isNullOrBlank() }
+            .map { (ingredient, measure) -> ingredient!! to (measure?.trim() ?: "") }
+    }
 }

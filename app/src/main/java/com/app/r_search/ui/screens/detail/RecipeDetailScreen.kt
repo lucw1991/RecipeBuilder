@@ -53,23 +53,44 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import com.app.r_search.core.model.Recipe
+import com.app.r_search.ui.components.ErrorState
+import com.app.r_search.ui.components.LoadingState
+import com.app.r_search.app.RecipeApp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RecipeDetailScreen(
-    recipe: Recipe,
+    mealId: String,
+    cachedRecipe: Recipe?,
     userIngredients: List<String>,
-    onBackClick: () -> Unit,
-    viewModel: RecipeDetailViewModel = viewModel()
+    onBackClick: () -> Unit
 ) {
     val context = LocalContext.current
-    val uiState by viewModel.uiState.collectAsState()
+    val repository = (context.applicationContext as RecipeApp).repository
+    val viewModel: RecipeDetailViewModel = viewModel(
+        factory = RecipeDetailViewModel.factory(repository)
+    )
     var showShareMenu by remember { mutableStateOf(false) }
 
-    // Initialize view model with recipe data
-    LaunchedEffect(recipe) {
-        viewModel.setRecipe(recipe, userIngredients)
+    LaunchedEffect(mealId) {
+        viewModel.loadRecipe(mealId, cachedRecipe, userIngredients)
     }
+
+    val uiState by viewModel.uiState.collectAsState()
+    val recipe = uiState.recipe
+
+    // Show loading or error states while recipe is unavailable
+    if (uiState.isLoading) {
+        LoadingState(message = "Loading recipe...")
+        return
+    }
+    if (uiState.errorMessage != null) {
+        ErrorState(message = uiState.errorMessage!!, onRetry = {
+            viewModel.loadRecipe(mealId, null, userIngredients)
+        })
+        return
+    }
+    if (recipe == null) return
 
     Scaffold(
         topBar = {

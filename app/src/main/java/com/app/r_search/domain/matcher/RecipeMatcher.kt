@@ -11,8 +11,11 @@ import com.app.r_search.core.util.IngredientNormalizer
 object RecipeMatcher {
 
     /**
-     * Compute which of the user's ingredients are in the recipe,
-     * and which recipe ingredients are missing from the user's list.
+     * Compute which of the user's ingredients are present in the recipe
+     * and which are missing. Matching is done at the word level after
+     * normalization, "chicken" matches "chicken breast" because "chicken"
+     * is a whole word in the recipe ingredient, but "ham" does not match
+     * "hamburger" because "ham" is not a standalone word there.
      */
     fun computeIngredientMatch(
         recipe: Recipe,
@@ -27,10 +30,14 @@ object RecipeMatcher {
             val normalizedRecipeIngredient = IngredientNormalizer.normalize(item.ingredient)
 
             val isMatched = normalizedUserIngredients.any { userIngredient ->
-                // Check if either contains the other (handles partial matches)
-                // e.g., "chicken" matches "chicken breast"
-                normalizedRecipeIngredient.contains(userIngredient) ||
-                        userIngredient.contains(normalizedRecipeIngredient)
+                /*
+                   Split both into word sets and check if either is a subset of the other.
+                   This allows "chicken" to match "chicken breast" (shared whole word),
+                   while preventing "ham" from falsely matching "hamburger".
+                */
+                val recipeWords = normalizedRecipeIngredient.split(" ").toSet()
+                val userWords = userIngredient.split(" ").toSet()
+                recipeWords.containsAll(userWords) || userWords.containsAll(recipeWords)
             }
 
             if (isMatched) {

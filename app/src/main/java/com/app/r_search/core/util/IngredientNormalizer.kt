@@ -29,14 +29,23 @@ object IngredientNormalizer {
         "single cream" to "light cream"
     )
 
-    // Plural endings to try removing. Maybe will need more added.
+    /*
+       Plural endings to try removing.
+       "oes", "ies", "ves" cover specific vowel-shift patterns (tomatoes, berries, leaves).
+       "es" is guarded to only apply on sibilant-ending stems (box->boxes, church->churches)
+       so words like "spices" fall through to the "s" rule and correctly become "spice".
+       "s" is the general fallback.
+    */
     private val pluralRules = listOf(
         "ies" to "y",    // berries -> berry
         "ves" to "f",    // leaves -> leaf
         "oes" to "o",    // tomatoes -> tomato
-        "es" to "",      // tomatoes -> tomato (fallback)
+        "es" to "",      // boxes -> box, churches -> church (sibilant stems only)
         "s" to ""        // apples -> apple
     )
+
+    // Stem endings that form their plural with "es"
+    private val sibilantEndings = listOf("sh", "ch", "x", "ss", "z")
 
     /**
      * Normalize an ingredient string:
@@ -59,18 +68,28 @@ object IngredientNormalizer {
     }
 
     /**
-     * Attempt to singularize a word using basic rules.
+     * Attempt to singularize a word using rule-based pattern matching.
+     * Handles common English plural forms: -ies, -ves, -oes, -es (sibilants only), -s.
+     * The "es" rule is guarded to only fire on sibilant-ending stems (sh, ch, x, ss, z)
+     * so that words like "spices" reduce to "spice" via the "s" rule rather
+     * than incorrectly to "spic".
      */
     private fun singularize(word: String): String {
         // Don't singularize very short words
         if (word.length <= 3) return word
 
-        // Try each plural rule
         for ((plural, singular) in pluralRules) {
             if (word.endsWith(plural)) {
                 val stem = word.dropLast(plural.length)
-                // Make sure we're not left with too short a word
                 if (stem.length >= 2) {
+                    /*
+                       Guard the bare "es" rule: only strip "es" when the stem ends
+                       in a sibilant cluster — the patterns that actually form their
+                       plural with "es". Otherwise fall through to the "s" rule.
+                    */
+                    if (plural == "es" && sibilantEndings.none { stem.endsWith(it) }) {
+                        continue
+                    }
                     return stem + singular
                 }
             }
@@ -90,7 +109,9 @@ object IngredientNormalizer {
     }
 
     /**
-     * Check if two ingredient strings match (after normalization).
+     * Check if two ingredient strings match after normalization.
+     * Uses word-level subset matching so "beef" matches "ground beef"
+     * (shared whole word), but "pea" does not match "peanut butter".
      */
     fun matches(ingredient1: String, ingredient2: String): Boolean {
         val norm1 = normalize(ingredient1)
@@ -99,8 +120,14 @@ object IngredientNormalizer {
         // Exact match
         if (norm1 == norm2) return true
 
-        // Partial match (one contains the other)
-        if (norm1.contains(norm2) || norm2.contains(norm1)) return true
+        /*
+           Split into word sets and check if either is a subset of the other.
+           Prevents false positives like "ham" matching "hamburger".
+        */
+        val words1 = norm1.split(" ").toSet()
+        val words2 = norm2.split(" ").toSet()
+        if (words1.containsAll(words2) || words2.containsAll(words1))
+            return true
 
         return false
     }
