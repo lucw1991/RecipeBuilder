@@ -1,0 +1,22 @@
+# Gradle / Kotlin
+.gradle/
+build/
+
+# IntelliJ
+.idea/
+*.iml
+
+# Mac
+.DS_Store
+
+# Local configs
+local.properties
+
+# Native / Android
+.externalNativeBuild/
+.cxx/
+captures/
+
+# Node / Next (if applicable)
+node_modules/
+.next/
